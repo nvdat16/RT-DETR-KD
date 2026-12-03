@@ -4,13 +4,14 @@
 #   KD       = KD-Diffusion on S3 / S4 / S5, conditioned on LCE(I_low) ⊕ LCE(I_enh)
 # Same settings as DiffKD-Yolo/configs/distill/retinexformer_yolov10s.yaml (P3 / P4 / P5 there).
 #
-#   python tools/train.py -c configs/rtdetrv2_diffkd/rtdetrv2_r18vd_retinexformer_exdark.yml --use-amp --seed 0
+# Dataset: inherited from rtdetrv2_r18vd_baseline.yml (ExDark by default); any COCO-layout dataset with
+#   DATA=/path/to/dataset bash scripts/train.sh diffkd
 __include__: [
-  './rtdetrv2_r18vd_exdark.yml',
+  './rtdetrv2_r18vd_baseline.yml',
 ]
 
 task: detection_diffkd          # -> src/solver/diffkd_solver.py:DiffKDDetSolver
-output_dir: ./output/rtdetrv2_r18vd_retinexformer_exdark
+output_dir: ./output/exdark/rtdetrv2_r18vd_diffkd
 
 
 model: RTDETRLCE                # -> src/zoo/diffkd/rtdetr_lce.py
@@ -46,7 +47,7 @@ distill:
 
   args:                         # DiffKD (src/zoo/diffkd/diffkd.py) hyper-parameters
     inference_steps: 5
-    num_train_timesteps: 500
+    num_train_timesteps: 1000   # as in the original DiffKD (DiffKD-Yolo used 500)
     # use_ae: False             # default: teacher_channels > student_channels (False for all layers here)
 
   # optimizer:                  # optional overrides of the KD-Diffusion param group (default: optimizer.lr)

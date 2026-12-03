@@ -1,4 +1,5 @@
-# Baseline: plain RT-DETRv2-R18vd on ExDark (no LCE, no KD), for comparison with the DiffKD config.
+# Baseline: plain RT-DETRv2-R18vd (no LCE, no KD), for comparison with rtdetrv2_r18vd_retinexformer.yml.
+# The dataset include is only the default: scripts/train.sh DATA=<dir> overrides paths and num_classes.
 __include__: [
   '../dataset/exdark_detection.yml',
   '../runtime.yml',
@@ -7,7 +8,7 @@ __include__: [
   '../rtdetrv2/include/rtdetrv2_r50vd.yml',
 ]
 
-output_dir: ./output/rtdetrv2_r18vd_exdark
+output_dir: ./output/exdark/rtdetrv2_r18vd_baseline
 
 
 PResNet:
