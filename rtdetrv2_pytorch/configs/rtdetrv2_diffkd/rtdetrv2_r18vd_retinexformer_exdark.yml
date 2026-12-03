@@ -1,0 +1,67 @@
+# "Our method 2" on RT-DETRv2-R18vd:
+#   student  = RT-DETRv2-R18vd + Light Condition Encoder (LCE) FiLM-modulating backbone S3 / S4 / S5
+#   teacher  = Retinexformer (LOL-v2-real), frozen low-light image enhancement model
+#   KD       = KD-Diffusion on S3 / S4 / S5, conditioned on LCE(I_low) ⊕ LCE(I_enh)
+# Same settings as DiffKD-Yolo/configs/distill/retinexformer_yolov10s.yaml (P3 / P4 / P5 there).
+#
+#   python tools/train.py -c configs/rtdetrv2_diffkd/rtdetrv2_r18vd_retinexformer_exdark.yml --use-amp --seed 0
+__include__: [
+  './rtdetrv2_r18vd_exdark.yml',
+]
+
+task: detection_diffkd          # -> src/solver/diffkd_solver.py:DiffKDDetSolver
+output_dir: ./output/rtdetrv2_r18vd_retinexformer_exdark
+
+
+model: RTDETRLCE                # -> src/zoo/diffkd/rtdetr_lce.py
+
+RTDETRLCE:
+  backbone: PResNet
+  encoder: HybridEncoder
+  decoder: RTDETRTransformerv2
+  use_lce: True
+  lce_hidden_dim: 32            # LCE width
+  modulation_dim: 16            # FiLM hidden width
+  lce_downsample: 4             # LCE runs on the image avg-pooled by 4
+  modulate_idx: [0, 1, 2]       # FiLM on backbone S3 / S4 / S5 (128 / 256 / 512 ch, stride 8 / 16 / 32)
+
+
+distill:
+  teacher:
+    type: retinexformer
+    checkpoint: ./pretrained/LOL_v2_real.pth   # BasicSR checkpoint (key "params")
+    input_size: 320                            # teacher input resized to (S, S); divisible by 4
+    args:                                      # = Retinexformer/Options/RetinexFormer_LOL_v2_real.yml
+      in_channels: 3
+      out_channels: 3
+      n_feat: 40
+      stage: 1
+      num_blocks: [1, 2, 2]
+
+  loss_weight: 1.0              # global weight of loss_kd (RT-DETR losses are means, not batch sums)
+  lce_loss_weight: 1.0          # loss_darkness: L1(LCE(I_low), luminance(I_low))
+  lce_guidance: True            # condition KD-Diffusion on LCE(I_low) ⊕ LCE(I_enh)
+  lce_fusion_mode: residual     # ⊕: residual | add | diff (1 ch), concat (2 ch), both (3 ch)
+  darkness_weight: True         # weight the feature MSE by Delta_L = clamp(L_enh - L_low, 0)
+
+  args:                         # DiffKD (src/zoo/diffkd/diffkd.py) hyper-parameters
+    inference_steps: 5
+    num_train_timesteps: 500
+    # use_ae: False             # default: teacher_channels > student_channels (False for all layers here)
+
+  # optimizer:                  # optional overrides of the KD-Diffusion param group (default: optimizer.lr)
+  #   lr: 0.0001
+
+  # student = index in the backbone outputs [S3, S4, S5]; teacher channels are inferred.
+  # At teacher input 320: encoder_layers.0.0 320x320, decoder_layers.0.2 160x160, bottleneck 80x80;
+  # they are antialias-resized to the student grids (80 / 40 / 20 at 640).
+  layers:
+    - teacher: body.0.denoiser.encoder_layers.0.0   # 40 ch
+      student: 0                                    # S3, 128 ch, stride 8
+      weight: 1.0
+    - teacher: body.0.denoiser.decoder_layers.0.2   # 80 ch
+      student: 1                                    # S4, 256 ch, stride 16
+      weight: 1.25
+    - teacher: body.0.denoiser.bottleneck           # 160 ch
+      student: 2                                    # S5, 512 ch, stride 32
+      weight: 1.5

@@ -14,6 +14,10 @@ from .det_engine import train_one_epoch, evaluate
 
 
 class DetSolver(BaseSolver):
+
+    def _train_one_epoch(self, *args, **kwargs):
+        """Hook for subclasses (e.g. DiffKDDetSolver) that need a different training step."""
+        return train_one_epoch(*args, **kwargs)
     
     def fit(self, ):
         print("Start training")
@@ -35,7 +39,7 @@ class DetSolver(BaseSolver):
             if dist_utils.is_dist_available_and_initialized():
                 self.train_dataloader.sampler.set_epoch(epoch)
             
-            train_stats = train_one_epoch(
+            train_stats = self._train_one_epoch(
                 self.model, 
                 self.criterion, 
                 self.train_dataloader, 
